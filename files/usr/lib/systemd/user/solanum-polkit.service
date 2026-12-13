@@ -1,0 +1,11 @@
+[Unit]
+Description=Password prompts for administrators, from lxpolkit
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/lxpolkit
+Restart=on-failure
+
+[Install]
+WantedBy=solanum-session.target

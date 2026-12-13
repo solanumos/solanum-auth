@@ -1,0 +1,11 @@
+Package: solanum-auth
+Architecture: all
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: solanum-desktop, lxpolkit, gnome-keyring, libpam-gnome-keyring
+Section: x11
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-auth
+Description: Passwords for Solanum: the polkit agent and the keyring
+ lxpolkit asks for your password when an app needs an administrator, and
+ gnome-keyring, unlocked when you log in, keeps the passwords apps save and
+ your SSH keys' passphrases. Their windows float in the middle of the screen.
