@@ -67,13 +67,15 @@ fn why(error: &io::Error) -> String {
     }
 }
 
-fn heard(result: &str, swipe: bool) -> Heard {
+fn heard(result: &str, done: bool, swipe: bool) -> Heard {
     match result {
         "enroll-stage-passed" => Heard::Passed,
         "enroll-completed" => Heard::Saved,
         "enroll-retry-scan" if swipe => Heard::Again("That didn't read. Swipe it again"),
         "enroll-retry-scan" => Heard::Again("That didn't read. Touch the reader again"),
         "enroll-swipe-too-short" => Heard::Again("Too short. Swipe again, a little slower"),
+        "enroll-too-fast" if swipe => Heard::Again("Too fast. Swipe again, a little slower"),
+        "enroll-too-fast" => Heard::Again("Too fast. Leave your finger on a little longer"),
         "enroll-finger-not-centered" => Heard::Again("Put your finger in the middle of the reader"),
         "enroll-remove-and-retry" => Heard::Again("Lift your finger, then try again"),
         "enroll-duplicate" => Heard::Failed("That finger is saved already"),
@@ -82,6 +84,7 @@ fn heard(result: &str, swipe: bool) -> Heard {
         "enroll-failed" => {
             Heard::Failed("That finger wasn't saved. Try again, or try another finger")
         }
+        _ if !done => Heard::Again("That didn't read. Try it again"),
         _ => Heard::Failed("The reader had a problem. Try again"),
     }
 }
@@ -168,14 +171,12 @@ impl Reader {
         })
     }
 
-    fn result(&self, signal: &Signal) -> Option<String> {
+    fn result(&self, signal: &Signal) -> Option<(String, bool)> {
         let ours = signal.path == self.path && signal.interface == DEVICE;
         if !ours || signal.member != "EnrollStatus" {
             return None;
         }
-        let body = signal.message.body();
-        let (result, _): (String, bool) = body.deserialize().ok()?;
-        Some(result)
+        signal.message.body().deserialize().ok()
     }
 
     fn follow(
@@ -203,11 +204,12 @@ impl Reader {
                     return Err(Trouble::Failed(t(words, &[])));
                 }
             }
-            let Some(result) = watch.wait(TICK)?.and_then(|signal| self.result(&signal)) else {
+            let said = watch.wait(TICK)?;
+            let Some((result, done)) = said.and_then(|signal| self.result(&signal)) else {
                 continue;
             };
             until = Instant::now() + PATIENCE;
-            match heard(&result, self.swipe) {
+            match heard(&result, done, self.swipe) {
                 Heard::Passed => {
                     passed += 1;
                     each(Step::Passed(passed));
