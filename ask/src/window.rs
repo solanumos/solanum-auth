@@ -1,0 +1,382 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures_channel::mpsc::{self, UnboundedSender};
+use futures_util::StreamExt;
+use solanum_common::log;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::look::{self, Layer};
+use solanum_common::sway::Sway;
+use solanum_common::words::t;
+
+use crate::helper::{self, Heard, Helper, Secret};
+use crate::question::Question;
+
+const WIDE: f64 = 400.0;
+const SHAKE: Duration = Duration::from_millis(50);
+const SIDES: [&str; 2] = ["left", "right"];
+const SHAKES: usize = 4;
+
+type News = (u32, Heard);
+
+pub struct Asking {
+    app: gtk::Application,
+    window: gtk::ApplicationWindow,
+    card: gtk::Box,
+    question: Question,
+    who: Cell<usize>,
+    field: gtk::PasswordEntry,
+    line: gtk::Label,
+    caps: gtk::Label,
+    allow: gtk::Button,
+    helper: RefCell<Option<Helper>>,
+    held: RefCell<Option<Secret>>,
+    wanted: Cell<bool>,
+    tried: Cell<bool>,
+    said: Cell<bool>,
+    round: Cell<u32>,
+    news: UnboundedSender<News>,
+    granted: Rc<Cell<bool>>,
+}
+
+fn words(text: &str, class: &str) -> gtk::Label {
+    let label = gtk::Label::new(None);
+    look::put(&label, text);
+    label.add_css_class(class);
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    label.set_max_width_chars(1);
+    label
+}
+
+fn chip(text: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.add_css_class("word");
+    label
+}
+
+fn wide() -> i32 {
+    let dpi = gtk::Settings::default().map_or(0, |settings| settings.gtk_xft_dpi());
+    match dpi > 0 {
+        true => (WIDE * f64::from(dpi) / (96.0 * 1024.0)).round() as i32,
+        false => WIDE as i32,
+    }
+}
+
+fn layout() -> Option<String> {
+    let inputs = Sway::connect().ok()?.inputs().ok()?;
+    let many = inputs
+        .into_iter()
+        .filter(|input| input.input_type == "keyboard")
+        .find(|input| input.xkb_layout_names.len() > 1)?;
+    many.xkb_active_layout_name
+}
+
+fn moves() -> bool {
+    gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
+}
+
+fn capital() -> Option<gdk::Device> {
+    gdk::Display::default()?.default_seat()?.keyboard()
+}
+
+impl Asking {
+    pub fn open(app: &gtk::Application, question: Question, granted: Rc<Cell<bool>>) -> Rc<Self> {
+        let window = gtk::ApplicationWindow::new(app);
+        window.set_title(Some(&question.title));
+        look::layer(&window, Layer::Overlay, None);
+        look::reserve(&window, false);
+        window.add_css_class("dialog");
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card.add_css_class("card");
+        card.set_halign(gtk::Align::Center);
+        card.set_valign(gtk::Align::Center);
+        card.set_size_request(wide(), -1);
+        card.append(&words(&question.title, "question"));
+        if !question.detail.is_empty() {
+            card.append(&words(&question.detail, "rest"));
+        }
+        let field = gtk::PasswordEntry::builder().show_peek_icon(true).build();
+        field.add_css_class("field");
+        let line = gtk::Label::new(None);
+        line.add_css_class("help");
+        line.set_xalign(0.0);
+        line.set_wrap(true);
+        line.set_hexpand(true);
+        line.set_halign(gtk::Align::Start);
+        let caps = chip(&t("Caps lock", &[]));
+        caps.add_css_class("inverted");
+        caps.set_visible(false);
+        let back = gtk::Button::with_label(&t("Go back", &[]));
+        let allow = gtk::Button::with_label(&t("Allow", &[]));
+        allow.add_css_class("main");
+        let (news, mut given) = mpsc::unbounded();
+        let asking = Rc::new(Asking {
+            app: app.clone(),
+            window,
+            card,
+            question,
+            who: Cell::new(0),
+            field,
+            line,
+            caps,
+            allow,
+            helper: RefCell::default(),
+            held: RefCell::default(),
+            wanted: Cell::new(false),
+            tried: Cell::new(false),
+            said: Cell::new(false),
+            round: Cell::new(0),
+            news,
+            granted,
+        });
+        asking.fill(&back);
+        asking.listen(&back);
+        let here = Rc::downgrade(&asking);
+        glib::spawn_future_local(async move {
+            while let Some((round, heard)) = given.next().await {
+                match here.upgrade() {
+                    Some(asking) if asking.round.get() == round => asking.heard(heard),
+                    Some(_) => {}
+                    None => break,
+                }
+            }
+        });
+        asking.begin();
+        asking.window.present();
+        asking.field.grab_focus();
+        asking
+    }
+
+    fn fill(self: &Rc<Self>, back: &gtk::Button) {
+        if self.question.people.len() > 1 {
+            let names: Vec<&str> = self
+                .question
+                .people
+                .iter()
+                .map(|one| one.known_as())
+                .collect();
+            let people = gtk::DropDown::from_strings(&names);
+            people.add_css_class("people");
+            people.set_halign(gtk::Align::Start);
+            people.update_property(&[gtk::accessible::Property::Label(&t("Who allows it", &[]))]);
+            let here = Rc::downgrade(self);
+            people.connect_selected_notify(move |people| {
+                if let Some(asking) = here.upgrade() {
+                    asking.who.set(people.selected() as usize);
+                    asking.field.set_text("");
+                    asking.say("", false);
+                    asking.begin();
+                    asking.field.grab_focus();
+                }
+            });
+            self.card.append(&people);
+        }
+        self.card.append(&self.field);
+        let below = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        below.add_css_class("below");
+        below.append(&self.line);
+        below.append(&self.caps);
+        if let Some(layout) = layout() {
+            let layout = chip(&layout);
+            layout.add_css_class("whose");
+            below.append(&layout);
+        }
+        self.card.append(&below);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        buttons.add_css_class("buttons");
+        buttons.set_halign(gtk::Align::End);
+        buttons.append(back);
+        buttons.append(&self.allow);
+        self.card.append(&buttons);
+        let veil = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        veil.add_css_class("veil");
+        let whole = gtk::Overlay::new();
+        whole.set_child(Some(&veil));
+        whole.add_overlay(&self.card);
+        self.window.set_child(Some(&whole));
+    }
+
+    fn listen(self: &Rc<Self>, back: &gtk::Button) {
+        let here = Rc::downgrade(self);
+        self.field.connect_activate(move |_| {
+            if let Some(asking) = here.upgrade() {
+                asking.submit();
+            }
+        });
+        let here = Rc::downgrade(self);
+        self.allow.connect_clicked(move |_| {
+            if let Some(asking) = here.upgrade() {
+                asking.submit();
+            }
+        });
+        let here = Rc::downgrade(self);
+        back.connect_clicked(move |_| {
+            if let Some(asking) = here.upgrade() {
+                asking.app.quit();
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let here = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(asking) = here.upgrade() {
+                asking.app.quit();
+            }
+            glib::Propagation::Stop
+        });
+        self.window.add_controller(keys);
+        if let Some(keyboard) = capital() {
+            self.caps.set_visible(keyboard.is_caps_locked());
+            let caps = self.caps.downgrade();
+            keyboard.connect_caps_lock_state_notify(move |keyboard| {
+                if let Some(caps) = caps.upgrade() {
+                    caps.set_visible(keyboard.is_caps_locked());
+                }
+            });
+        }
+    }
+
+    fn say(&self, words: &str, wrong: bool) {
+        self.line.set_text(words);
+        match wrong {
+            true => self.line.add_css_class("wrong"),
+            false => self.line.remove_css_class("wrong"),
+        }
+        if !words.is_empty() {
+            let how = match wrong {
+                true => gtk::AccessibleAnnouncementPriority::High,
+                false => gtk::AccessibleAnnouncementPriority::Medium,
+            };
+            self.line.announce(words, how);
+        }
+    }
+
+    fn begin(self: &Rc<Self>) {
+        let round = self.round.get() + 1;
+        self.round.set(round);
+        self.wanted.set(false);
+        self.tried.set(false);
+        self.said.set(false);
+        self.held.take();
+        self.open_to_words(true);
+        let Some(person) = self.question.people.get(self.who.get()) else {
+            return;
+        };
+        self.ask_for(&person.password());
+        let news = self.news.clone();
+        let tell = move |heard| drop(news.unbounded_send((round, heard)));
+        match helper::start(&person.name, &self.question.cookie, tell) {
+            Ok(helper) => drop(self.helper.replace(Some(helper))),
+            Err(error) => {
+                log::error(format_args!("polkit's helper can't start: {error}"));
+                self.stuck();
+            }
+        }
+    }
+
+    fn open_to_words(&self, open: bool) {
+        self.field.set_editable(open);
+        self.allow.set_sensitive(open);
+    }
+
+    fn ask_for(&self, words: &str) {
+        self.field.set_placeholder_text(Some(words));
+        self.field
+            .update_property(&[gtk::accessible::Property::Label(words)]);
+    }
+
+    fn stuck(&self) {
+        self.helper.take();
+        self.open_to_words(false);
+        self.say(&t("Passwords can't be checked now", &[]), true);
+    }
+
+    fn submit(self: &Rc<Self>) {
+        if self.field.text().is_empty() || self.tried.get() || !self.field.is_editable() {
+            return;
+        }
+        self.tried.set(true);
+        self.open_to_words(false);
+        self.say(&t("Checking…", &[]), false);
+        let secret = Secret::new(self.field.text().to_string());
+        match self.wanted.replace(false) {
+            true => self.answer(&secret),
+            false => drop(self.held.replace(Some(secret))),
+        }
+    }
+
+    fn answer(&self, secret: &Secret) {
+        let sent = self
+            .helper
+            .borrow_mut()
+            .as_mut()
+            .map(|helper| helper.answer(secret));
+        if let Some(Err(error)) = sent {
+            log::warn(format_args!("polkit's helper didn't listen: {error}"));
+        }
+    }
+
+    fn heard(self: &Rc<Self>, heard: Heard) {
+        match heard {
+            Heard::Asks { words, hidden } => {
+                if let Some(secret) = self.held.take() {
+                    self.answer(&secret);
+                    return;
+                }
+                self.wanted.set(true);
+                let plain = words.trim_end_matches([':', ' ', '\u{a0}']);
+                if !hidden || !plain.eq_ignore_ascii_case("password") {
+                    self.ask_for(plain);
+                }
+                if self.tried.replace(false) {
+                    self.field.set_text("");
+                    self.open_to_words(true);
+                    self.say("", false);
+                }
+            }
+            Heard::Said { words, wrong } => {
+                self.said.set(self.said.get() || wrong);
+                self.say(&words, wrong);
+            }
+            Heard::Ended { granted: true } => {
+                self.granted.set(true);
+                self.app.quit();
+            }
+            Heard::Ended { granted: false } if self.tried.get() => {
+                let said = self.said.get().then(|| self.line.text());
+                self.field.set_text("");
+                self.begin();
+                match said {
+                    Some(words) => self.say(&words, true),
+                    None => self.say(&t("That password isn't right", &[]), true),
+                }
+                self.field.grab_focus();
+                self.shake(0);
+            }
+            Heard::Ended { granted: false } => self.stuck(),
+        }
+    }
+
+    fn shake(self: &Rc<Self>, step: usize) {
+        for side in SIDES {
+            self.card.remove_css_class(side);
+        }
+        if step == SHAKES || !moves() {
+            return;
+        }
+        self.card.add_css_class(SIDES[step % SIDES.len()]);
+        let here = Rc::downgrade(self);
+        glib::timeout_add_local_once(SHAKE, move || {
+            if let Some(asking) = here.upgrade() {
+                asking.shake(step + 1);
+            }
+        });
+    }
+}

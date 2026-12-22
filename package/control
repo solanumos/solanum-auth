@@ -1,15 +1,15 @@
 Package: solanum-auth
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, solanum-desktop, lxpolkit, gnome-keyring, libpam-gnome-keyring
+Depends: ${shlibs:Depends}, solanum-desktop, solanum-common, polkitd, gnome-keyring, libpam-gnome-keyring
 Recommends: solanum-settings
 Suggests: fprintd, libpam-fprintd, pamu2fcfg, libpam-u2f
 Section: x11
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-auth
 Description: Passwords for Solanum: the polkit agent and the keyring
- lxpolkit asks for your password when an app needs an administrator, and
- gnome-keyring, unlocked when you log in, keeps the passwords apps save and
- your SSH keys' passphrases. Their windows float in the middle of the screen.
+ Asks for your password over a quiet screen when an app needs an
+ administrator. gnome-keyring, unlocked when you log in, keeps the passwords
+ apps save and your SSH keys' passphrases.
  solanum-fingerprint saves your fingers on the reader, and
  solanum-security-key adds a FIDO2 or U2F key of yours.
