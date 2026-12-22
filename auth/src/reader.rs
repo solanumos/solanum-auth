@@ -59,7 +59,7 @@ fn why(error: &io::Error) -> String {
     }
     match error.kind() {
         io::ErrorKind::NotFound => t(
-            "Fingerprints need fprintd, which isn't installed: the app installer has it",
+            "Fingerprints need fprintd, which isn't installed: Software has it",
             &[],
         ),
         io::ErrorKind::PermissionDenied => t("Your password wasn't given, so nothing changed", &[]),

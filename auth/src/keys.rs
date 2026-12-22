@@ -161,7 +161,7 @@ fn talk(
 fn missing(error: &io::Error) -> Trouble {
     Trouble::Failed(match error.kind() {
         io::ErrorKind::NotFound => t(
-            "Security keys need pamu2fcfg, which isn't installed: the app installer has it",
+            "Security keys need pamu2fcfg, which isn't installed: Software has it",
             &[],
         ),
         _ => t("pamu2fcfg can't start: %s", &[error]),
