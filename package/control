@@ -4,6 +4,7 @@ Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
 Depends: ${shlibs:Depends}, solanum-desktop, solanum-common, polkitd, gnome-keyring, libpam-gnome-keyring
 Recommends: solanum-settings
 Suggests: fprintd, libpam-fprintd, pamu2fcfg, libpam-u2f
+Provides: polkit-1-auth-agent
 Section: x11
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-auth
