@@ -35,7 +35,9 @@ pub struct Asking {
     held: RefCell<Option<Secret>>,
     wanted: Cell<bool>,
     tried: Cell<bool>,
-    said: Cell<bool>,
+    error: RefCell<Option<String>>,
+    later: RefCell<Option<(String, bool)>>,
+    kept: Cell<bool>,
     round: Cell<u32>,
     news: UnboundedSender<News>,
     granted: Rc<Cell<bool>>,
@@ -129,7 +131,9 @@ impl Asking {
             held: RefCell::default(),
             wanted: Cell::new(false),
             tried: Cell::new(false),
-            said: Cell::new(false),
+            error: RefCell::default(),
+            later: RefCell::default(),
+            kept: Cell::new(false),
             round: Cell::new(0),
             news,
             granted,
@@ -209,6 +213,12 @@ impl Asking {
             }
         });
         let here = Rc::downgrade(self);
+        self.field.connect_changed(move |field| {
+            if let Some(asking) = here.upgrade().filter(|_| !field.text().is_empty()) {
+                asking.typed();
+            }
+        });
+        let here = Rc::downgrade(self);
         self.allow.connect_clicked(move |_| {
             if let Some(asking) = here.upgrade() {
                 asking.submit();
@@ -264,7 +274,9 @@ impl Asking {
         self.round.set(round);
         self.wanted.set(false);
         self.tried.set(false);
-        self.said.set(false);
+        self.error.take();
+        self.later.take();
+        self.kept.set(false);
         self.held.take();
         self.open_to_words(true);
         let Some(person) = self.question.people.get(self.who.get()) else {
@@ -299,11 +311,20 @@ impl Asking {
         self.say(&t("Passwords can't be checked now", &[]), true);
     }
 
+    fn typed(&self) {
+        if self.kept.replace(false) {
+            if let Some((words, wrong)) = self.later.take() {
+                self.say(&words, wrong);
+            }
+        }
+    }
+
     fn submit(self: &Rc<Self>) {
         if self.field.text().is_empty() || self.tried.get() || !self.field.is_editable() {
             return;
         }
         self.tried.set(true);
+        self.kept.set(false);
         self.open_to_words(false);
         self.say(&t("Checking…", &[]), false);
         let secret = Secret::new(self.field.text().to_string());
@@ -314,6 +335,7 @@ impl Asking {
     }
 
     fn answer(&self, secret: &Secret) {
+        self.error.take();
         let sent = self
             .helper
             .borrow_mut()
@@ -343,21 +365,25 @@ impl Asking {
                 }
             }
             Heard::Said { words, wrong } => {
-                self.said.set(self.said.get() || wrong);
-                self.say(&words, wrong);
+                if wrong {
+                    self.error.replace(Some(words.clone()));
+                }
+                match self.kept.get() {
+                    true => drop(self.later.replace(Some((words, wrong)))),
+                    false => self.say(&words, wrong),
+                }
             }
             Heard::Ended { granted: true } => {
                 self.granted.set(true);
                 self.app.quit();
             }
             Heard::Ended { granted: false } if self.tried.get() => {
-                let said = self.said.get().then(|| self.line.text());
+                let why = self.error.take();
                 self.field.set_text("");
                 self.begin();
-                match said {
-                    Some(words) => self.say(&words, true),
-                    None => self.say(&t("That password isn't right", &[]), true),
-                }
+                let why = why.unwrap_or_else(|| t("That password isn't right", &[]));
+                self.say(&why, true);
+                self.kept.set(true);
                 self.field.grab_focus();
                 self.shake(0);
             }
