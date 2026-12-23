@@ -8,7 +8,6 @@ use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::look::{self, Layer};
-use solanum_common::sway::Sway;
 use solanum_common::words::t;
 
 use crate::helper::{self, Heard, Helper, Secret};
@@ -30,6 +29,7 @@ pub struct Asking {
     field: gtk::PasswordEntry,
     line: gtk::Label,
     caps: gtk::Label,
+    layout: gtk::Label,
     allow: gtk::Button,
     helper: RefCell<Option<Helper>>,
     held: RefCell<Option<Secret>>,
@@ -68,13 +68,13 @@ fn wide() -> i32 {
     }
 }
 
-fn layout() -> Option<String> {
-    let inputs = Sway::connect().ok()?.inputs().ok()?;
-    let many = inputs
-        .into_iter()
-        .filter(|input| input.input_type == "keyboard")
-        .find(|input| input.xkb_layout_names.len() > 1)?;
-    many.xkb_active_layout_name
+fn layout(keyboard: &gdk::Device) -> Option<String> {
+    let names = keyboard.layout_names();
+    let at = usize::try_from(keyboard.active_layout_index()).ok()?;
+    names
+        .get(at)
+        .filter(|_| names.len() > 1)
+        .map(ToString::to_string)
 }
 
 fn moves() -> bool {
@@ -113,6 +113,9 @@ impl Asking {
         let caps = chip(&t("Caps lock", &[]));
         caps.add_css_class("inverted");
         caps.set_visible(false);
+        let layout = chip("");
+        layout.add_css_class("whose");
+        layout.set_visible(false);
         let back = gtk::Button::with_label(&t("Go back", &[]));
         let allow = gtk::Button::with_label(&t("Allow", &[]));
         allow.add_css_class("main");
@@ -126,6 +129,7 @@ impl Asking {
             field,
             line,
             caps,
+            layout,
             allow,
             helper: RefCell::default(),
             held: RefCell::default(),
@@ -185,11 +189,7 @@ impl Asking {
         below.add_css_class("below");
         below.append(&self.line);
         below.append(&self.caps);
-        if let Some(layout) = layout() {
-            let layout = chip(&layout);
-            layout.add_css_class("whose");
-            below.append(&layout);
-        }
+        below.append(&self.layout);
         self.card.append(&below);
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         buttons.add_css_class("buttons");
@@ -244,6 +244,7 @@ impl Asking {
         });
         self.window.add_controller(keys);
         if let Some(keyboard) = capital() {
+            self.follow(&keyboard);
             self.caps.set_visible(keyboard.is_caps_locked());
             let caps = self.caps.downgrade();
             keyboard.connect_caps_lock_state_notify(move |keyboard| {
@@ -252,6 +253,27 @@ impl Asking {
                 }
             });
         }
+    }
+
+    fn follow(self: &Rc<Self>, keyboard: &gdk::Device) {
+        let show = |asking: &Asking, keyboard: &gdk::Device| {
+            let name = layout(keyboard);
+            asking.layout.set_text(name.as_deref().unwrap_or_default());
+            asking.layout.set_visible(name.is_some());
+        };
+        show(self, keyboard);
+        let here = Rc::downgrade(self);
+        keyboard.connect_active_layout_index_notify(move |keyboard| {
+            if let Some(asking) = here.upgrade() {
+                show(&asking, keyboard);
+            }
+        });
+        let here = Rc::downgrade(self);
+        keyboard.connect_layout_names_notify(move |keyboard| {
+            if let Some(asking) = here.upgrade() {
+                show(&asking, keyboard);
+            }
+        });
     }
 
     fn say(&self, words: &str, wrong: bool) {
