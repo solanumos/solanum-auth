@@ -10,7 +10,7 @@ use std::thread;
 use futures_channel::oneshot;
 use serde_json::json;
 use solanum_common::bus::Bus;
-use solanum_common::log;
+use solanum_common::{log, words};
 use zbus::blocking::MessageIterator;
 use zbus::message::Header;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
@@ -204,6 +204,7 @@ fn run(process: Option<u32>) -> io::Result<()> {
 
 fn main() -> ExitCode {
     log::start("solanum-password");
+    words::start("auth");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let process = match args[..] {
