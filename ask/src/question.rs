@@ -164,10 +164,11 @@ fn run(details: &Value, message: &str) -> Option<(String, String)> {
     let sure = path.is_some();
     words[0] = path.unwrap_or_else(|| words[0].clone());
     let name = words[0].rsplit('/').next().unwrap_or_default();
-    let name = short(&seen(name), NAME);
+    let code = |word: &str| format!("`{}`", short(&seen(&quoted(word)), NAME));
+    let name = code(name);
     let title = match user.as_deref() {
         None | Some(ROOT) => t("Run %s as an administrator?", &[&name]),
-        Some(user) => t("Run %s as %s?", &[&name, &short(&seen(user), NAME)]),
+        Some(user) => t("Run %s as %s?", &[&name, &code(user)]),
     };
     let detail = spelt(&words);
     Some(match sure {

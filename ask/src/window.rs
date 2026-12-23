@@ -88,7 +88,7 @@ fn capital() -> Option<gdk::Device> {
 impl Asking {
     pub fn open(app: &gtk::Application, question: Question, granted: Rc<Cell<bool>>) -> Rc<Self> {
         let window = gtk::ApplicationWindow::new(app);
-        window.set_title(Some(&question.title));
+        window.set_title(Some(&question.title.replace('`', "")));
         look::layer(&window, Layer::Overlay, None);
         look::stay(&window);
         look::reserve(&window, false);
@@ -104,6 +104,10 @@ impl Asking {
         }
         let field = gtk::PasswordEntry::builder().show_peek_icon(true).build();
         field.add_css_class("field");
+        if !question.detail.is_empty() {
+            let detail = question.detail.replace('`', "");
+            field.update_property(&[gtk::accessible::Property::Description(&detail)]);
+        }
         let line = gtk::Label::new(None);
         line.add_css_class("help");
         line.set_xalign(0.0);
