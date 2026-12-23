@@ -12,7 +12,7 @@ const ROOT: &str = "root";
 const MOST: u64 = 1 << 20;
 const LONGEST: usize = 160;
 const NAME: usize = 60;
-const COMMAND: usize = 480;
+const COMMAND: usize = 360;
 const CUT: &str = " ... ";
 const LOST: char = '\u{FFFD}';
 
@@ -43,7 +43,7 @@ fn short(text: &str, longest: usize) -> String {
 
 fn line(text: &str) -> String {
     let clean = |letter: char| match letter {
-        '\u{202A}'..='\u{202E}' => LOST,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => LOST,
         letter if letter.is_control() => ' ',
         letter => letter,
     };
@@ -74,7 +74,7 @@ fn unseen(letter: char) -> bool {
 
 fn seen(text: &str) -> String {
     let show = |letter: char| match letter {
-        '`' => '\'',
+        '`' => '\u{2CB}',
         letter if unseen(letter) => LOST,
         letter => letter,
     };
@@ -151,8 +151,8 @@ fn whole(words: &[String], message: &str) -> Option<String> {
         whole.is_some_and(|after| after.starts_with(closes))
             || begun.is_some_and(|begun| rest.starts_with(begun) && !begun.is_empty())
     };
-    let mut ends = said.match_indices(&tail).map(|(at, _)| at + tail.len());
-    Some(said[..ends.find(fits)?].to_string())
+    let ends = said.match_indices(&tail).map(|(at, _)| at + tail.len());
+    Some(said[..ends.filter(fits).last()?].to_string())
 }
 
 fn run(details: &Value, message: &str) -> Option<(String, String)> {
