@@ -42,7 +42,11 @@ fn short(text: &str, longest: usize) -> String {
 }
 
 fn line(text: &str) -> String {
-    let clean = |letter: char| if letter.is_control() { ' ' } else { letter };
+    let clean = |letter: char| match letter {
+        '\u{202A}'..='\u{202E}' => LOST,
+        letter if letter.is_control() => ' ',
+        letter => letter,
+    };
     let text: String = text.chars().map(clean).collect();
     text.trim().trim_end_matches('.').to_string()
 }
