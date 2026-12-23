@@ -88,6 +88,7 @@ impl Asking {
         let window = gtk::ApplicationWindow::new(app);
         window.set_title(Some(&question.title));
         look::layer(&window, Layer::Overlay, None);
+        look::stay(&window);
         look::reserve(&window, false);
         window.add_css_class("dialog");
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
