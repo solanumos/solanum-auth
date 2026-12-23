@@ -7,7 +7,7 @@ use futures_util::StreamExt;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
-use solanum_common::look::{self, Layer};
+use solanum_common::look::{self, Layer, Password};
 use solanum_common::words::t;
 
 use crate::helper::{self, Heard, Helper, Secret};
@@ -26,7 +26,7 @@ pub struct Asking {
     card: gtk::Box,
     question: Question,
     who: Cell<usize>,
-    field: gtk::PasswordEntry,
+    field: Password,
     line: gtk::Label,
     caps: gtk::Label,
     layout: gtk::Label,
@@ -102,11 +102,13 @@ impl Asking {
         if !question.detail.is_empty() {
             card.append(&words(&question.detail, "rest"));
         }
-        let field = gtk::PasswordEntry::builder().show_peek_icon(true).build();
-        field.add_css_class("field");
+        let field = Password::new(&t("Your password", &[]));
+        field.widget().add_css_class("field");
         if !question.detail.is_empty() {
             let detail = question.detail.replace('`', "");
-            field.update_property(&[gtk::accessible::Property::Description(&detail)]);
+            field
+                .widget()
+                .update_property(&[gtk::accessible::Property::Description(&detail)]);
         }
         let line = gtk::Label::new(None);
         line.add_css_class("help");
@@ -160,7 +162,7 @@ impl Asking {
         });
         asking.begin();
         asking.window.present();
-        asking.field.grab_focus();
+        asking.field.focus();
         asking
     }
 
@@ -180,15 +182,15 @@ impl Asking {
             people.connect_selected_notify(move |people| {
                 if let Some(asking) = here.upgrade() {
                     asking.who.set(people.selected() as usize);
-                    asking.field.set_text("");
+                    asking.field.clear();
                     asking.say("", false);
                     asking.begin();
-                    asking.field.grab_focus();
+                    asking.field.focus();
                 }
             });
             self.card.append(&people);
         }
-        self.card.append(&self.field);
+        self.card.append(self.field.widget());
         let below = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         below.add_css_class("below");
         below.append(&self.line);
@@ -211,14 +213,14 @@ impl Asking {
 
     fn listen(self: &Rc<Self>, back: &gtk::Button) {
         let here = Rc::downgrade(self);
-        self.field.connect_activate(move |_| {
+        self.field.on_enter(move |_| {
             if let Some(asking) = here.upgrade() {
                 asking.submit();
             }
         });
         let here = Rc::downgrade(self);
-        self.field.connect_changed(move |field| {
-            if let Some(asking) = here.upgrade().filter(|_| !field.text().is_empty()) {
+        self.field.on_change(move |text| {
+            if let Some(asking) = here.upgrade().filter(|_| !text.is_empty()) {
                 asking.typed();
             }
         });
@@ -326,9 +328,7 @@ impl Asking {
     }
 
     fn ask_for(&self, words: &str) {
-        self.field.set_placeholder_text(Some(words));
-        self.field
-            .update_property(&[gtk::accessible::Property::Label(words)]);
+        self.field.ask(words);
     }
 
     fn stuck(&self) {
@@ -346,14 +346,14 @@ impl Asking {
     }
 
     fn submit(self: &Rc<Self>) {
-        if self.field.text().is_empty() || self.tried.get() || !self.field.is_editable() {
+        if self.field.text().is_empty() || self.tried.get() || !self.allow.is_sensitive() {
             return;
         }
         self.tried.set(true);
         self.kept.set(false);
         self.open_to_words(false);
         self.say(&t("Checking…", &[]), false);
-        let secret = Secret::new(self.field.text().to_string());
+        let secret = Secret::new(self.field.text());
         match self.wanted.replace(false) {
             true => self.answer(&secret),
             false => drop(self.held.replace(Some(secret))),
@@ -385,7 +385,7 @@ impl Asking {
                     self.ask_for(plain);
                 }
                 if self.tried.replace(false) {
-                    self.field.set_text("");
+                    self.field.clear();
                     self.open_to_words(true);
                     self.say("", false);
                 }
@@ -405,12 +405,12 @@ impl Asking {
             }
             Heard::Ended { granted: false } if self.tried.get() => {
                 let why = self.error.take();
-                self.field.set_text("");
+                self.field.clear();
                 self.begin();
                 let why = why.unwrap_or_else(|| t("That password isn't right", &[]));
                 self.say(&why, true);
                 self.kept.set(true);
-                self.field.grab_focus();
+                self.field.focus();
                 self.shake(0);
             }
             Heard::Ended { granted: false } => self.stuck(),
