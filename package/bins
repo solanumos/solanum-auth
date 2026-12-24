@@ -1,0 +1,4 @@
+/usr/bin/solanum-fingerprint
+/usr/bin/solanum-security-key
+/usr/lib/solanum/password-agent
+/usr/lib/solanum/password-window

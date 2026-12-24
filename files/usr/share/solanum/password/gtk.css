@@ -1,0 +1,48 @@
+window.dialog.overlay {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+box.veil {
+  background-color: var(--bg);
+  opacity: 0.6;
+}
+
+box.card {
+  padding: 24px;
+  background-color: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+box.card.left {
+  transform: translate(-4px, 0);
+}
+
+box.card.right {
+  transform: translate(4px, 0);
+}
+
+dropdown.people {
+  margin-top: 16px;
+}
+
+entry.field image.caps-lock-indicator {
+  margin: 0;
+  -gtk-icon-size: 1px;
+  opacity: 0;
+}
+
+box.below {
+  min-height: 20px;
+  margin-top: 8px;
+}
+
+box.below > label.wrong {
+  padding: 0 4px;
+  background-color: var(--fg);
+  color: var(--bg);
+}
+
+box.below > label.word {
+  padding: 0 4px;
+}

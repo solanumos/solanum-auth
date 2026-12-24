@@ -1,0 +1,13 @@
+[package]
+name = "password-agent"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+solanum-common = { path = "../../solanum-common", features = ["bus"] }
+futures-channel = "0.3.31"
+libc = "0.2.169"
+serde_json = "1.0.139"
+zbus = "5.3.0"
