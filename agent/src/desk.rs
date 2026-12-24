@@ -25,6 +25,7 @@ pub enum Answer {
 struct Now {
     shown: Option<(String, libc::pid_t)>,
     withdrawn: bool,
+    forgotten: bool,
     waiting: Vec<String>,
     noes: Vec<Instant>,
     peace: Option<Instant>,
@@ -103,6 +104,7 @@ impl Desk {
             };
             now.shown = Some((cookie.to_string(), child.id() as libc::pid_t));
             now.withdrawn = false;
+            now.forgotten = false;
             child
         };
         if let Some(mut stdin) = child.stdin.take() {
@@ -116,6 +118,7 @@ impl Desk {
                 now.noes.clear();
                 Answer::Granted
             }
+            Ok(_) if now.forgotten => Answer::Dismissed,
             Ok(status) if status.code() == Some(DISMISSED) || now.withdrawn => {
                 now.no();
                 Answer::Dismissed
@@ -133,6 +136,15 @@ impl Desk {
         let shown = now.shown.as_ref().filter(|(shown, _)| shown == cookie);
         if let Some(pid) = shown.map(|(_, pid)| *pid) {
             now.withdrawn = true;
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+    }
+
+    pub fn forget(&self) {
+        let mut now = held(&self.now);
+        now.waiting.clear();
+        if let Some(pid) = now.shown.as_ref().map(|(_, pid)| *pid) {
+            now.forgotten = true;
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     }
