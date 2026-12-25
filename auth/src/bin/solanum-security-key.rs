@@ -62,7 +62,7 @@ fn helper(verb: &str, args: &[&str], teller: &Teller) -> Result<(), Trouble> {
     match ending.code {
         Some(0) if ending.ok() => Ok(()),
         Some(DISMISSED | NOT_ALLOWED) => {
-            let words = "No administrator allowed it, so nothing changed";
+            let words = "No password was given, so nothing changed";
             Err(Trouble::Failed(t(words, &[])))
         }
         _ if said.is_empty() => Err(Trouble::Failed(ending.to_string())),
