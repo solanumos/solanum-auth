@@ -385,7 +385,9 @@ impl Asking {
             return;
         }
         if self.field.text().is_empty() {
-            self.nothing_typed();
+            if self.wanted.get() {
+                self.nothing_typed();
+            }
             return;
         }
         self.tried.set(true);
