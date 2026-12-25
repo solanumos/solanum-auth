@@ -38,9 +38,7 @@ box.below {
 }
 
 box.below > label.wrong {
-  padding: 0 4px;
-  background-color: var(--fg);
-  color: var(--bg);
+  color: var(--fg);
 }
 
 box.below > label.word {
