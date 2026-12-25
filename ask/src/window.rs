@@ -357,8 +357,25 @@ impl Asking {
         }
     }
 
+    fn nothing_typed(&self) {
+        let now = (
+            self.line.text().to_string(),
+            self.mark.widget().is_visible(),
+        );
+        match self.kept.replace(true) {
+            true => drop(self.later.borrow_mut().get_or_insert_default()),
+            false => drop(self.later.replace(Some(now))),
+        }
+        self.say(&t("Nothing is typed yet", &[]), false);
+        self.field.focus();
+    }
+
     fn submit(self: &Rc<Self>) {
-        if self.field.text().is_empty() || self.tried.get() || !self.allow.is_sensitive() {
+        if self.tried.get() || !self.allow.is_sensitive() {
+            return;
+        }
+        if self.field.text().is_empty() {
+            self.nothing_typed();
             return;
         }
         self.tried.set(true);
