@@ -141,7 +141,8 @@ fn command(said: Vec<String>) -> Option<(Option<String>, Vec<String>)> {
 fn whole(words: &[String], message: &str) -> Option<String> {
     let said = &message[message.find('/')?..];
     let tail = format!("/{}", words[0]);
-    let rest: String = words[1..].iter().map(|word| format!(" {word}")).collect();
+    let after = words[1..].iter().flat_map(|word| [" ", word.as_str()]);
+    let rest: String = after.collect();
     let cut = said.find(CUT);
     let closes =
         |letter: char| !letter.is_alphanumeric() && !letter.is_whitespace() && letter != '/';
