@@ -124,7 +124,7 @@ impl Asking {
         }
         let mark = Mark::new(Status::Fail);
         mark.widget().add_css_class("chip");
-        mark.widget().set_valign(gtk::Align::Start);
+        mark.widget().set_valign(gtk::Align::Center);
         mark.widget().set_visible(false);
         if let Some(word) = mark.widget().last_child() {
             word.set_visible(false);

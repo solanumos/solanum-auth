@@ -37,6 +37,11 @@ box.below {
   margin-top: 8px;
 }
 
+box.below > box.mark.chip {
+  min-height: 0;
+  padding: 4px;
+}
+
 box.below > label.wrong {
   color: var(--fg);
 }
