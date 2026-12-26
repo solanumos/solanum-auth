@@ -37,13 +37,10 @@ box.below {
   margin-top: 8px;
 }
 
-box.below > box.mark.chip {
-  min-height: 0;
-  padding: 4px;
-}
-
 box.below > label.wrong {
-  color: var(--fg);
+  padding: 0 4px;
+  background-color: var(--fg);
+  color: var(--bg);
 }
 
 box.below > label.word {

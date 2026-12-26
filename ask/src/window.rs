@@ -7,8 +7,7 @@ use futures_util::StreamExt;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
-use solanum_common::look::{self, Layer, Mark, Password};
-use solanum_common::status::Status;
+use solanum_common::look::{self, Layer, Password};
 use solanum_common::words::t;
 
 use crate::helper::{self, Heard, Helper, Secret};
@@ -29,7 +28,6 @@ pub struct Asking {
     question: Question,
     who: Cell<usize>,
     field: Password,
-    mark: Mark,
     line: gtk::Label,
     caps: gtk::Label,
     layout: gtk::Label,
@@ -122,13 +120,6 @@ impl Asking {
                 .widget()
                 .update_property(&[gtk::accessible::Property::Description(&detail)]);
         }
-        let mark = Mark::new(Status::Fail);
-        mark.widget().add_css_class("chip");
-        mark.widget().set_valign(gtk::Align::Center);
-        mark.widget().set_visible(false);
-        if let Some(word) = mark.widget().last_child() {
-            word.set_visible(false);
-        }
         let line = gtk::Label::new(None);
         line.add_css_class("help");
         line.set_xalign(0.0);
@@ -152,7 +143,6 @@ impl Asking {
             question,
             who: Cell::new(0),
             field,
-            mark,
             line,
             caps,
             layout,
@@ -213,7 +203,6 @@ impl Asking {
         self.card.append(self.field.widget());
         let below = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         below.add_css_class("below");
-        below.append(self.mark.widget());
         below.append(&self.line);
         below.append(&self.caps);
         below.append(&self.layout);
@@ -305,7 +294,6 @@ impl Asking {
 
     fn say(&self, words: &str, wrong: bool) {
         self.line.set_text(words);
-        self.mark.widget().set_visible(wrong);
         match wrong {
             true => self.line.add_css_class("wrong"),
             false => self.line.remove_css_class("wrong"),
@@ -370,7 +358,7 @@ impl Asking {
     fn nothing_typed(&self) {
         let now = (
             self.line.text().to_string(),
-            self.mark.widget().is_visible(),
+            self.line.has_css_class("wrong"),
         );
         match self.kept.replace(true) {
             true => drop(self.later.borrow_mut().get_or_insert_default()),
