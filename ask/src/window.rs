@@ -13,6 +13,7 @@ use solanum_common::words::t;
 use crate::helper::{self, Heard, Helper, Secret};
 use crate::question::Question;
 
+const KEYS: &str = "wvkbd-mobintl";
 const WIDE: f64 = 400.0;
 const SHAKE: Duration = Duration::from_millis(50);
 const SIDES: [&str; 2] = ["left", "right"];
@@ -81,6 +82,13 @@ fn moves() -> bool {
     gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
 }
 
+fn keys_on_screen() -> bool {
+    let programs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    programs
+        .filter_map(|program| std::fs::read_to_string(program.path().join("comm")).ok())
+        .any(|name| name.trim_end() == KEYS)
+}
+
 fn capital() -> Option<gdk::Device> {
     gdk::Display::default()?.default_seat()?.keyboard()
 }
@@ -91,7 +99,9 @@ impl Asking {
         window.set_title(Some(&question.title.replace('`', "")));
         look::layer(&window, Layer::Overlay, None);
         look::stay(&window);
-        look::reserve(&window, false);
+        if keys_on_screen() {
+            look::reserve(&window, false);
+        }
         window.add_css_class("dialog");
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
         card.add_css_class("card");
@@ -345,8 +355,27 @@ impl Asking {
         }
     }
 
+    fn nothing_typed(&self) {
+        let now = (
+            self.line.text().to_string(),
+            self.line.has_css_class("wrong"),
+        );
+        match self.kept.replace(true) {
+            true => drop(self.later.borrow_mut().get_or_insert_default()),
+            false => drop(self.later.replace(Some(now))),
+        }
+        self.say(&t("Nothing is typed yet", &[]), false);
+        self.field.focus();
+    }
+
     fn submit(self: &Rc<Self>) {
-        if self.field.text().is_empty() || self.tried.get() || !self.allow.is_sensitive() {
+        if self.tried.get() || !self.allow.is_sensitive() {
+            return;
+        }
+        if self.field.text().is_empty() {
+            if self.wanted.get() {
+                self.nothing_typed();
+            }
             return;
         }
         self.tried.set(true);

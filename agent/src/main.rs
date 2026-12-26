@@ -170,8 +170,9 @@ fn register(bus: &Bus, process: Option<u32>) -> io::Result<()> {
 
 fn run(process: Option<u32>) -> io::Result<()> {
     let bus = Bus::system()?;
+    let desk: Arc<Desk> = Arc::default();
     let agent = Agent {
-        desk: Arc::default(),
+        desk: Arc::clone(&desk),
         bus: Bus::system()?,
     };
     let connection = zbus::blocking::Connection::from(bus.connection().clone());
@@ -193,6 +194,7 @@ fn run(process: Option<u32>) -> io::Result<()> {
     for change in changes {
         let body = change.map_err(failed)?.body();
         let names = body.deserialize::<(String, String, String)>();
+        desk.forget();
         if names.is_ok_and(|(_, _, owner)| !owner.is_empty()) {
             if let Err(error) = register(&bus, process) {
                 log::error(format_args!("polkit started again, but: {error}"));

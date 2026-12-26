@@ -62,7 +62,7 @@ fn why(error: &io::Error) -> String {
             "Fingerprints need fprintd, which isn't installed: Software has it",
             &[],
         ),
-        io::ErrorKind::PermissionDenied => t("Your password wasn't given, so nothing changed", &[]),
+        io::ErrorKind::PermissionDenied => t("No password was given, so nothing changed", &[]),
         _ => t("The fingerprint reader didn't work: %s", &[error]),
     }
 }
